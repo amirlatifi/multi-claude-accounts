@@ -1,0 +1,150 @@
+---
+name: claude-accounts
+description: Build and install "Claude Accounts", a small local Mac app that runs several Claude Desktop accounts side by side, each as its own app with its own sign-in, Dock icon and color of the Claude logo. Use this whenever someone on a Mac wants to use two or more Claude accounts at once (work and personal, one per client), is tired of logging out and back in to switch Claude accounts, asks for their own version of Multi-Claude, DoubleClaude or Parall for Claude, or wants to fix, update, check or remove an existing Claude Accounts install. macOS only.
+compatibility: macOS 13 or later with Claude Desktop installed at /Applications/Claude.app, the Xcode Command Line Tools, and a shell tool to run the build. Not for Windows or Linux.
+---
+
+# Claude Accounts
+
+This skill carries the complete source of a small Mac app, in `assets/app/`. Your job is to build it on
+the user's Mac, install it, help them create their accounts, and check that it works. The app is already
+written and tested; you are not designing anything. Read `references/how-it-works.md` only if something
+fails or the user asks how it works.
+
+## What the user ends up with
+
+- **Claude Accounts** in `/Applications`: a window and a menu bar item that list the accounts.
+- One app per extra account in `~/Applications/Claude Accounts/`, for example "Claude Work". Each has its
+  own sign-in, its own Dock and Command-Tab entry, and the Claude logo in the color the user picked.
+- Their original Claude, untouched. It stays their first account.
+
+Say this to the user up front, in plain words, then carry on with the build unless they object:
+
+- It is unofficial. It works by starting Anthropic's own Claude app once per account, each with a separate
+  data folder. It relies on how Claude Desktop is put together today, so a future Claude update could
+  break it until the source is adjusted.
+- It is for people who really have more than one Claude account. It gives no extra usage, and whether
+  several accounts are allowed is between them and Anthropic's terms.
+
+## Before you build
+
+Check these first, because each one fails in a confusing way later:
+
+1. **It is a Mac, macOS 13 or later.** `sw_vers -productVersion`.
+2. **Claude Desktop is at `/Applications/Claude.app`.** If it is somewhere else, ask the user to move it
+   there. The path is fixed in the source (`Core.sourceAppPath`).
+3. **The Xcode Command Line Tools are installed.** `xcode-select -p` prints a path when they are. If not,
+   run `xcode-select --install`. That opens a system window the user has to click through, and takes a few
+   minutes. Full Xcode is not needed.
+
+## Build and install
+
+1. Copy the contents of `assets/app/` out of this skill into a folder the user keeps, such as
+   `~/Projects/claude-accounts` (create it with `mkdir -p` first). Build there, never inside the skill
+   folder, so the skill stays clean and the user has the source for later rebuilds. If that folder already
+   exists from an earlier install, replace its `Sources`, `Support` and `build.sh` with the ones from this
+   skill. Leave any `build` folder alone: every build recreates it.
+2. From that folder run:
+
+   ```bash
+   chmod +x build.sh && ./build.sh install
+   ```
+
+   It compiles with plain `swiftc` (about a minute), signs the app for local use, and copies it into
+   `/Applications`. If an older Claude Accounts is open, the script closes that one window first. Account
+   apps and the original Claude are not touched and keep running. Success ends with
+   `installed: /Applications/Claude Accounts.app`.
+3. Open it: `open "/Applications/Claude Accounts.app"`.
+4. Run the health check from "Check that it works" below. On a fresh install it prints Claude's version,
+   `Accounts: 0` and `No problems found.`, which confirms the install before the user does anything.
+
+## Creating accounts
+
+The user does this in the window; you cannot do it for them from the shell. It takes ten seconds per
+account, and it is their choice of names and colors. Give them these steps and ask them to tell you when
+an account is created and signed in:
+
+1. **New Account**, type a name ("Work" becomes "Claude Work"), pick a color, **Create Account**.
+2. **Open** on the new row. A fresh Claude window appears, signed out.
+3. Sign in. Claude finishes sign-in in the web browser. **Tell the user to sign in to a second account in
+   a private browser window**, or to sign out of claude.ai in the browser first. Otherwise the browser
+   signs them in as the account it already knows, and the new app ends up on the wrong account.
+
+Never type the user's email, password or sign-in codes yourself. Signing in is theirs to do.
+
+The first account app costs almost no disk space: the copy of Claude inside it is a copy-on-write clone.
+
+## Check that it works
+
+Run this right after installing, and again once the user says they have created an account:
+
+```bash
+"/Applications/Claude Accounts.app/Contents/MacOS/ClaudeAccounts" --doctor
+```
+
+It only reads, and it always reports on this Mac's real install, whichever copy of the program runs it.
+It prints Claude's version, which app receives `claude://` links, and for each account: its app, the
+version of its inner copy of Claude, whether that copy's signature is valid, whether it is running
+(`running: yes (pid 12345)` or `running: no`), and its data folder. It ends with `No problems found.`
+(exit 0) or a list of `PROBLEM:` lines, each with its fix (exit 1). Show the user the result in a sentence
+or two, not the raw output.
+
+## Things to tell the user once it works
+
+- **Keep Claude Accounts running** (there is an "Open at login" checkbox in its window). Sign-in comes back
+  from the browser as a link that macOS hands to one app. While Claude Accounts runs, that app is the
+  Claude they used last, and it goes back to the original Claude when an account quits. Without it, links
+  go to whichever Claude was started most recently.
+- **Updates:** the original Claude updates itself as always. Each account picks up the new version the
+  next time it is opened after being fully quit.
+- **Colors** change the icon, not the inside of the window. That is Anthropic's interface.
+- **Renaming, recoloring or deleting** an account is in the "…" menu on its row, and needs that account
+  quit first. Delete moves its app and its data folder to the Trash; chats live in the account online.
+- **Claude Code** settings in `~/.claude` (skills, CLAUDE.md, memory) are shared by all accounts.
+
+## Safety rules while you work
+
+These come from building and testing it, and each one prevents real damage:
+
+- **Never quit or kill "Claude" by name or by its identifier** (`com.anthropic.claudefordesktop`), and
+  never `pkill Claude`. You may well be running inside Claude Desktop yourself, and the user's original
+  Claude shares that name. To stop one account, ask the user to choose Quit on its row, or take the
+  process id from that account's `running: yes (pid …)` line in `--doctor` and send that one process
+  `kill -TERM`. Claude Accounts itself is safe to quit by its own
+  identifier, `local.claudeaccounts.controller`.
+- **Never edit anything inside `/Applications/Claude.app`**, or inside an account's
+  `Contents/Runtime/Claude.payload`. macOS checks Claude's signature at every launch and kills it if a
+  single file differs.
+- **Do not delete an account's data folder to "fix" something** without asking. It holds that account's
+  sign-in and settings.
+
+## When something goes wrong
+
+Start with `--doctor`. Then:
+
+| What you see | Cause and fix |
+|---|---|
+| Build stops with `the Xcode Command Line Tools are missing` | Run `xcode-select --install`, wait for the user to finish it, build again. |
+| Build prints `built without an icon` | Claude is not at `/Applications/Claude.app`. Install or move it, build again. |
+| New Account is greyed out | Same cause: Claude is not at `/Applications/Claude.app`. |
+| An account bounces in the Dock and vanishes | macOS killed it. Read why: `/usr/bin/log show --last 1m --predicate 'process == "kernel" OR process == "amfid"' \| grep -i claude`. A signature message means the inner copy is damaged: quit the account, delete `Contents/Runtime/Claude.payload` inside its app, open it again. |
+| An account opens but shows a blank or crashing window after a Claude update | Claude changed how it starts. Read `references/how-it-works.md`, compare with the new Claude, adjust `Sources/Core/Core.swift`, rebuild. |
+| Signing in to a new account lands on the old one | The browser was already signed in. Sign out inside the new account's window, then sign in again from a private browser window. |
+| The sign-in link opened the wrong Claude | Claude Accounts was not running. Open it, click on the account you are signing in to so it is in front, and start the sign-in again. |
+| An account still shows the old Claude version | It was open during the update. Quit it fully and open it again. |
+
+## Updating or removing
+
+**Update to a newer version of this skill's source:** replace the working folder's `Sources`, `Support`
+and `build.sh` with the ones in `assets/app/`, then `./build.sh install`. Accounts and their sign-ins are
+kept. Closed accounts get the new launcher the next time Claude Accounts starts.
+
+**Remove everything** (confirm with the user first, since it signs them out of every extra account on
+this Mac):
+
+1. Quit each account from its row, then quit Claude Accounts.
+2. Move to the Trash: `/Applications/Claude Accounts.app`, `~/Applications/Claude Accounts`, and
+   `~/Library/Application Support/Claude Accounts`.
+3. Open the original Claude once, so it takes `claude://` links back.
+
+The original Claude and its data are not involved at any step.
