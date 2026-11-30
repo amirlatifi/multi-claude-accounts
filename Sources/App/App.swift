@@ -139,15 +139,23 @@ struct ContentView: View {
                 }
                 Text("When you sign in, your browser sends you back to Claude with a link. Use a private browser window to sign in to a second account, or you'll be signed in as the account your browser already knows.")
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 20) {
-                    Toggle("Send sign-in links to the Claude I used last", isOn: $store.linksFollowFocus)
-                    Toggle("Open Claude Accounts at login", isOn: Binding(get: { store.opensAtLogin }, set: { store.setOpensAtLogin($0) }))
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Open each account's links in its own browser", isOn: Binding(get: { store.webLinksRouted }, set: { store.setWebLinksRouted($0) }))
+                    Text(store.webLinksRouted
+                         ? "On. Links from an account open in the browser set for it under Edit. All other links go to \(store.usualBrowserName)."
+                         : "Makes “Claude Accounts Links” your Mac's default browser, so it can send each account's links to the browser you set for it. Every other link still opens in \(store.usualBrowserName). macOS will ask you to confirm.")
+                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 20)
+                    HStack(spacing: 20) {
+                        Toggle("Send sign-in links to the Claude I used last", isOn: $store.linksFollowFocus)
+                        Toggle("Open Claude Accounts at login", isOn: Binding(get: { store.opensAtLogin }, set: { store.setOpensAtLogin($0) }))
+                    }
                 }
                 .toggleStyle(.checkbox).font(.callout)
             }
             .padding(16)
         }
-        .frame(width: 620, height: 560)
+        .frame(width: 620, height: 640)
         .sheet(item: $form) { target in
             ProfileForm(target: target).environmentObject(store)
         }
@@ -210,7 +218,7 @@ struct AccountRow: View {
                 if case .profile(let profile) = account {
                     Button("Show Data Folder") { NSWorkspace.shared.activateFileViewerSelecting([Core.dataDir(id: profile.id)]) }
                     Divider()
-                    Button("Rename or Recolor…") { onEdit(profile) }.disabled(isRunning)
+                    Button("Edit…") { onEdit(profile) }
                     Button("Delete…", role: .destructive) { onDelete(profile) }.disabled(isRunning)
                 }
             } label: {
@@ -255,6 +263,8 @@ struct ProfileForm: View {
     @State private var colorHex = ProfileForm.palette[0].hex
     @State private var custom = Color.blue
     @State private var loaded = false
+    @State private var choices: [BrowserChoice] = [.usual]
+    @State private var browserID = BrowserChoice.usual.id
 
     static let palette: [(name: String, hex: String)] = [
         ("Blue", "#2F6FED"), ("Green", "#1F9D55"), ("Purple", "#7C3AED"), ("Pink", "#DB2777"),
@@ -270,7 +280,7 @@ struct ProfileForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(editing == nil ? "New Account" : "Rename or Recolor").font(.title3.weight(.semibold))
+            Text(editing == nil ? "New Account" : "Edit Account").font(.title3.weight(.semibold))
 
             HStack(alignment: .top, spacing: 16) {
                 Image(nsImage: IconMaker.preview(hex: colorHex)).resizable().interpolation(.high).frame(width: 84, height: 84)
@@ -304,6 +314,21 @@ struct ProfileForm: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Open links in").font(.subheadline).foregroundStyle(.secondary)
+                Picker("Open links in", selection: $browserID) {
+                    ForEach(choices) { choice in
+                        Text(choice.label).tag(choice.id)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 300, alignment: .leading)
+                Text(store.webLinksRouted
+                     ? "Pick a browser, or a browser profile, that only this account uses. Connector and sign-in pages then open there."
+                     : "Used once “Open each account's links in its own browser” is turned on in the main window.")
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+
             HStack {
                 if let problem, !name.isEmpty {
                     Text(problem).font(.footnote).foregroundStyle(.red)
@@ -320,10 +345,17 @@ struct ProfileForm: View {
         .onAppear {
             guard !loaded else { return }
             loaded = true
+            choices = Browsers.choices()
             if let editing {
                 name = editing.name
                 colorHex = editing.colorHex
                 custom = Color(nsColor: NSColor(hex: editing.colorHex))
+                if let app = editing.browserApp {
+                    // Keep a saved browser selectable even if it is no longer installed or its profile is gone.
+                    let saved = BrowserChoice(appPath: app, profileDir: editing.browserProfile, label: Browsers.label(for: editing))
+                    if !choices.contains(where: { $0.id == saved.id }) { choices.append(saved) }
+                    browserID = saved.id
+                }
             } else {
                 let used = Set(store.profiles.map(\.colorHex))
                 colorHex = ProfileForm.palette.first { !used.contains($0.hex) }?.hex ?? ProfileForm.palette[0].hex
@@ -336,11 +368,12 @@ struct ProfileForm: View {
     }
 
     private func submit() {
+        let browser = choices.first { $0.id == browserID } ?? .usual
         let ok: Bool
         if let editing {
-            ok = store.update(editing, name: name, colorHex: colorHex)
+            ok = store.update(editing, name: name, colorHex: colorHex, browser: browser)
         } else {
-            ok = store.create(name: name, colorHex: colorHex)
+            ok = store.create(name: name, colorHex: colorHex, browser: browser)
         }
         if ok { dismiss() }
     }

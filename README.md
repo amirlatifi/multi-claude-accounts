@@ -44,6 +44,14 @@ open "/Applications/Claude Accounts.app"
 Then click **New Account**, pick a name and a color, and **Open** it. Sign in to a second account from a
 private browser window, or your browser will sign you in as the account it already knows.
 
+### A separate browser per account
+
+Sign-in and connector pages open in your Mac's default browser, which is signed in to your first account.
+To keep them apart, tick **Open each account's links in its own browser** in the main window and confirm
+the macOS question. Then, on each account, "…" then **Edit…**, and pick a browser or Chrome profile under
+**Open links in**. Links from that account open there; every other link on your Mac goes to the browser
+you had before. Untick it before removing Claude Accounts.
+
 Check an install at any time (read-only):
 
 ```bash
@@ -57,7 +65,7 @@ Check an install at any time (read-only):
 - Account data: `~/Library/Application Support/Claude Accounts/profiles/<id>/`
 - Account list: `~/Library/Application Support/Claude Accounts/profiles.json`
 
-To remove everything: quit each account and Claude Accounts, move those three locations to the Trash, then
+To remove everything: untick the browser option above if it is on, quit each account and Claude Accounts, move those three locations to the Trash, then
 open the original Claude once so it takes `claude://` links back.
 
 ## How it works

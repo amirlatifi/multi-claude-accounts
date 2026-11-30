@@ -22,7 +22,7 @@ swiftc -O -target "$TARGET" Sources/Core/Core.swift Sources/Launcher/main.swift 
   -o "$APP/Contents/Resources/launcher"
 
 # The controller app.
-swiftc -O -target "$TARGET" -parse-as-library Sources/Core/Core.swift Sources/App/*.swift \
+swiftc -O -target "$TARGET" -parse-as-library Sources/Core/*.swift Sources/App/*.swift \
   -o "$APP/Contents/MacOS/ClaudeAccounts"
 
 cp Support/Info.plist "$APP/Contents/Info.plist"
@@ -31,6 +31,15 @@ cp Support/Info.plist "$APP/Contents/Info.plist"
 "$APP/Contents/MacOS/ClaudeAccounts" --make-icon "#3A3A44" "$APP/Contents/Resources/AppIcon.icns" \
   || echo "note: built without an icon (Claude not found at /Applications/Claude.app)"
 
+# The background helper that can act as default browser and send each account's links to its own browser.
+LINKS="$APP/Contents/Helpers/Claude Accounts Links.app"
+mkdir -p "$LINKS/Contents/MacOS" "$LINKS/Contents/Resources"
+swiftc -O -target "$TARGET" Sources/Core/*.swift Sources/Links/main.swift \
+  -o "$LINKS/Contents/MacOS/ClaudeAccountsLinks"
+cp Support/Links-Info.plist "$LINKS/Contents/Info.plist"
+cp "$APP/Contents/Resources/AppIcon.icns" "$LINKS/Contents/Resources/AppIcon.icns" 2>/dev/null || true
+
+codesign --force -s - "$LINKS"
 codesign --force -s - "$APP"
 echo "built: $APP"
 
@@ -40,6 +49,10 @@ if [ "${1:-}" = "install" ]; then
   osascript -e 'tell application id "local.claudeaccounts.controller" to quit' >/dev/null 2>&1 || true
   sleep 1
   rm -rf "$DEST"
+  # A running link helper is the old version: stop it so the next link starts the new one.
+  osascript -e 'tell application id "local.claudeaccounts.links" to quit' >/dev/null 2>&1 || true
   cp -R "$APP" "$DEST"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+    -f "$DEST/Contents/Helpers/Claude Accounts Links.app" >/dev/null 2>&1 || true
   echo "installed: $DEST"
 fi

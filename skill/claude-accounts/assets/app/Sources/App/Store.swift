@@ -63,6 +63,8 @@ final class Store: ObservableObject {
         didSet { UserDefaults.standard.set(linksFollowFocus, forKey: "linksFollowFocus") }
     }
     @Published private(set) var opensAtLogin = false
+    /// True while the link helper is the Mac's default browser.
+    @Published private(set) var webLinksRouted = false
 
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
@@ -153,7 +155,51 @@ final class Store: ObservableObject {
         }.map(\.id))
         if nowStale != stale { stale = nowStale }
 
+        let webDefault = NSWorkspace.shared.urlForApplication(toOpen: Routing.webProbe)?.standardizedFileURL.path
+        let routed = webDefault == helperURL.standardizedFileURL.path
+        if routed != webLinksRouted { webLinksRouted = routed }
+
         routeLinks()
+    }
+
+    // MARK: Web links (which browser each account's links open in)
+
+    var helperURL: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(Routing.helperName).app")
+    }
+
+    /// Name of the browser that gets every link that does not come from an account.
+    var usualBrowserName: String {
+        Routing.fallbackBrowser().deletingPathExtension().lastPathComponent
+    }
+
+    /// Turning this on makes the helper the Mac's default browser. macOS asks the user to confirm.
+    func setWebLinksRouted(_ on: Bool) {
+        let workspace = NSWorkspace.shared
+        let target: URL
+        if on {
+            guard FileManager.default.fileExists(atPath: helperURL.path) else {
+                errorMessage = "The link helper is missing from Claude Accounts. Rebuild and reinstall it."
+                return
+            }
+            // Remember today's default browser: it keeps getting every link that is not from an account.
+            if let current = workspace.urlForApplication(toOpen: Routing.webProbe), !Routing.isOurs(current) {
+                do {
+                    try Routing.save(LinkSettings(fallbackBrowser: current.path))
+                } catch {
+                    errorMessage = "Could not remember your current browser, so nothing was changed: \(error.localizedDescription)"
+                    return
+                }
+            }
+            LSRegisterURL(helperURL as CFURL, true)
+            target = helperURL
+        } else {
+            target = Routing.fallbackBrowser()
+        }
+        workspace.setDefaultApplication(at: target, toOpenURLsWithScheme: "http") { [weak self] _ in
+            // An error here is usually the user choosing "Keep" in the macOS question. Show the real state.
+            Task { @MainActor in self?.refresh() }
+        }
     }
 
     /// Sign-in links come back from the browser as claude:// links, and macOS gives them to one app.
@@ -210,10 +256,11 @@ final class Store: ObservableObject {
         return nil
     }
 
-    func create(name: String, colorHex: String) -> Bool {
+    func create(name: String, colorHex: String, browser: BrowserChoice) -> Bool {
         guard claudeInstalled else { errorMessage = CoreError.claudeMissing.localizedDescription; return false }
         let profile = Profile(id: String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).lowercased(),
-                              name: name.trimmingCharacters(in: .whitespacesAndNewlines), colorHex: colorHex)
+                              name: name.trimmingCharacters(in: .whitespacesAndNewlines), colorHex: colorHex,
+                              browserApp: browser.appPath, browserProfile: browser.profileDir)
         do {
             try build(profile)
             profiles.append(profile)
@@ -227,20 +274,26 @@ final class Store: ObservableObject {
         }
     }
 
-    func update(_ profile: Profile, name: String, colorHex: String) -> Bool {
-        guard running[profile.id] == nil else {
-            errorMessage = "Quit \(Core.displayName(for: profile.name)) before changing it."
-            return false
-        }
+    func update(_ profile: Profile, name: String, colorHex: String, browser: BrowserChoice) -> Bool {
         var changed = profile
         changed.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         changed.colorHex = colorHex
+        changed.browserApp = browser.appPath
+        changed.browserProfile = browser.profileDir
+        // The name and color live inside the account's app, so they need it closed. The browser does not.
+        let appChanged = changed.name != profile.name || changed.colorHex != profile.colorHex
+        if appChanged, running[profile.id] != nil {
+            errorMessage = "Quit \(Core.displayName(for: profile.name)) before renaming or recoloring it. Its browser can be changed while it is open."
+            return false
+        }
         do {
-            let oldURL = Core.appURL(forName: profile.name), newURL = Core.appURL(forName: changed.name)
-            if oldURL != newURL, FileManager.default.fileExists(atPath: oldURL.path) {
-                try FileManager.default.moveItem(at: oldURL, to: newURL)
+            if appChanged {
+                let oldURL = Core.appURL(forName: profile.name), newURL = Core.appURL(forName: changed.name)
+                if oldURL != newURL, FileManager.default.fileExists(atPath: oldURL.path) {
+                    try FileManager.default.moveItem(at: oldURL, to: newURL)
+                }
+                try build(changed)
             }
-            try build(changed)
             if let index = profiles.firstIndex(where: { $0.id == profile.id }) { profiles[index] = changed }
             try save()
             refresh()

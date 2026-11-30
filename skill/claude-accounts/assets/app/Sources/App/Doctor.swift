@@ -19,6 +19,13 @@ enum Doctor {
         let handlers = NSWorkspace.shared.urlsForApplications(toOpen: probe).map { $0.standardizedFileURL.path }
         print("claude:// links go to: \(NSWorkspace.shared.urlForApplication(toOpen: probe)?.path ?? "no app")")
 
+        let webDefault = NSWorkspace.shared.urlForApplication(toOpen: Routing.webProbe)
+        let routed = webDefault.map(Routing.isOurs) ?? false
+        print("web links: \(routed ? "routed by Claude Accounts; links not from an account go to \(Routing.fallbackBrowser().path)" : "not routed (default browser is \(webDefault?.path ?? "none"))")")
+        if routed, let webDefault, !fm.fileExists(atPath: webDefault.path) {
+            problem("The link helper is the default browser but is missing. Reinstall Claude Accounts, or pick a default browser in System Settings.")
+        }
+
         var profiles: [Profile] = []
         if let data = try? Data(contentsOf: Core.profilesFile) {
             let decoder = JSONDecoder()
@@ -40,6 +47,10 @@ enum Doctor {
                 continue
             }
             print("  app: \(wrapper.path)")
+            print("  web links open in: \(Browsers.label(for: profile))\(routed ? "" : " (not in effect: link routing is off)")")
+            if let browser = profile.browserApp, !fm.fileExists(atPath: browser) {
+                problem("Its browser is no longer installed: \(browser). Pick another under Edit.")
+            }
             if !fm.isExecutableFile(atPath: wrapper.appendingPathComponent("Contents/MacOS/launcher").path) {
                 problem("The launcher inside the app is missing.")
             }

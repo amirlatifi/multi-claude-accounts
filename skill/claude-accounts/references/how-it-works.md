@@ -70,6 +70,29 @@ Each simpler layout was tried and failed:
   the "Claude Safe Storage" keychain item with the real Claude. No keychain prompt appeared in testing,
   which fits: the running program is Anthropic's signed binary.
 
+## Web links: one browser per account
+
+Claude opens sign-in and connector pages with the system's "open this link" call, and macOS sends every
+web link to the one default browser. An app cannot choose a browser for itself, and there is no per-app
+setting. So the controller carries a background helper, `Contents/Helpers/Claude Accounts Links.app`, that
+claims `http` and `https` and can be made the default browser (`Store.setWebLinksRouted`; macOS asks the
+user to confirm). The browser that was the default at that moment is saved in
+`~/Library/Application Support/Claude Accounts/links.json`.
+
+For each link the helper (`Sources/Links/main.swift`, `Sources/Core/Routing.swift`):
+
+1. Reads the process id of the sender from the link event and looks up that process's program path.
+2. If the path is inside an account's app, and the account has a browser set, opens the link there. For a
+   Chrome-family browser with a profile it runs `open -n -a <browser> --args --profile-directory=<folder> <link>`,
+   which hands the link to that profile also when the browser is already running.
+3. Otherwise opens it in the saved browser. If the sender has already exited, or anything fails, the link
+   still goes to the saved browser, then to Safari, so a link is never swallowed.
+
+Only links from accounts are logged (`~/Library/Logs/Claude Accounts/links.log`), with the site name, not
+the full address. Tested: the helper receives links, reads the sender, and passes links through; an
+account's processes map to that account. Not yet seen end to end at the time of writing: a real connector
+page from an account landing in a chosen Chrome profile.
+
 ## What to re-check after a Claude update breaks an account
 
 Work down this list. Each item has a quick test.
@@ -114,4 +137,7 @@ minified JavaScript on a few enormous lines, and that takes minutes. Memory-map 
 | `Sources/App/App.swift` | The window, the menu bar item, the new-account form. |
 | `Sources/App/IconMaker.swift` | Recolors Claude's icon. |
 | `Sources/App/Doctor.swift` | The `--doctor` check. |
+| `Sources/App/Browsers.swift` | Lists installed browsers and Chrome-family profiles for the Edit form. |
+| `Sources/Core/Routing.swift` | Decides which browser a link goes to. Shared by the controller and the helper. |
+| `Sources/Links/main.swift` | The background link helper. |
 | `build.sh` | Compiles both programs with `swiftc` and assembles the app. |

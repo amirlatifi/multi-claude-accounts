@@ -19,6 +19,15 @@ struct Profile: Codable, Identifiable, Equatable {
     var name: String
     var colorHex: String
     var createdAt: Date = Date()
+    /// Browser that opens this account's web links (path to the app). nil = the usual browser.
+    var browserApp: String? = nil
+    /// For Chrome-family browsers, the profile folder inside it ("Default", "Profile 1", …).
+    var browserProfile: String? = nil
+}
+
+/// Written to links.json. Remembers the browser that was the default before link routing was turned on.
+struct LinkSettings: Codable {
+    var fallbackBrowser: String
 }
 
 /// Written to Contents/profile.json inside each account app. The launcher reads only this.
@@ -52,6 +61,7 @@ enum Core {
     static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
     static var supportDir: URL { home.appendingPathComponent("Library/Application Support/Claude Accounts") }
     static var profilesFile: URL { supportDir.appendingPathComponent("profiles.json") }
+    static var linksFile: URL { supportDir.appendingPathComponent("links.json") }
     static var appsDir: URL { home.appendingPathComponent("Applications/Claude Accounts") }
     static var sourceApp: URL { URL(fileURLWithPath: sourceAppPath) }
 

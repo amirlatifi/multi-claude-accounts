@@ -72,6 +72,23 @@ an account is created and signed in:
 
 Never type the user's email, password or sign-in codes yourself. Signing in is theirs to do.
 
+### Giving each account its own browser (recommended for anyone adding connectors)
+
+Sign-in is not the only thing that opens the browser: adding a connector does too, every time. By default
+all of it lands in the Mac's one default browser, which is signed in to the first account. Claude Accounts
+can fix that, and the user has to switch it on, because it changes a system setting:
+
+1. In the main window, tick **Open each account's links in its own browser**. macOS asks whether to make
+   "Claude Accounts Links" the default browser. The user confirms. Do not click that question for them.
+2. On each account's row, "…" then **Edit…**, and under **Open links in** pick a browser, or a Chrome
+   profile, that only that account uses. The menu lists every installed browser, and each profile of
+   Chrome, Brave, Edge, Vivaldi and Arc when there is more than one. To get a new Chrome profile, the user
+   adds one from Chrome's profile menu, then reopens Edit.
+
+From then on, links opened by an account go to its browser. Links from everything else on the Mac go to
+the browser that was the default before, exactly as they did. Tell the user plainly that "Claude Accounts
+Links" is now what macOS calls their default browser, and that it is a pass-through, not a browser.
+
 The first account app costs almost no disk space: the copy of Claude inside it is a copy-on-write clone.
 
 ## Check that it works
@@ -98,8 +115,8 @@ or two, not the raw output.
 - **Updates:** the original Claude updates itself as always. Each account picks up the new version the
   next time it is opened after being fully quit.
 - **Colors** change the icon, not the inside of the window. That is Anthropic's interface.
-- **Renaming, recoloring or deleting** an account is in the "…" menu on its row, and needs that account
-  quit first. Delete moves its app and its data folder to the Trash; chats live in the account online.
+- **Renaming, recoloring or deleting** an account is in the "…" menu on its row (Edit… or Delete…), and
+  needs that account quit first. Changing its browser does not. Delete moves its app and its data folder to the Trash; chats live in the account online.
 - **Claude Code** settings in `~/.claude` (skills, CLAUDE.md, memory) are shared by all accounts.
 
 ## Safety rules while you work
@@ -130,6 +147,9 @@ Start with `--doctor`. Then:
 | An account bounces in the Dock and vanishes | macOS killed it. Read why: `/usr/bin/log show --last 1m --predicate 'process == "kernel" OR process == "amfid"' \| grep -i claude`. A signature message means the inner copy is damaged: quit the account, delete `Contents/Runtime/Claude.payload` inside its app, open it again. |
 | An account opens but shows a blank or crashing window after a Claude update | Claude changed how it starts. Read `references/how-it-works.md`, compare with the new Claude, adjust `Sources/Core/Core.swift`, rebuild. |
 | Signing in to a new account lands on the old one | The browser was already signed in. Sign out inside the new account's window, then sign in again from a private browser window. |
+| A connector or sign-in page opens in a browser signed in to a different account | Link routing is off, or the account has no browser of its own. See "Giving each account its own browser". Check with `--doctor`: it prints `web links:` and, per account, `web links open in:`. |
+| Links from an account still open in the usual browser after setting one | Which account opened a link, and where it went, is in `~/Library/Logs/Claude Accounts/links.log`. To see what would happen for a running account: `"/Applications/Claude Accounts.app/Contents/Helpers/Claude Accounts Links.app/Contents/MacOS/ClaudeAccountsLinks" --explain <pid>` with the pid from `--doctor`. |
+| No link opens anywhere on the Mac | The link helper is the default browser but is missing or broken. Reinstall with `./build.sh install`, or have the user pick a browser in System Settings, Desktop & Dock, Default web browser. |
 | The sign-in link opened the wrong Claude | Claude Accounts was not running. Open it, click on the account you are signing in to so it is in front, and start the sign-in again. |
 | An account still shows the old Claude version | It was open during the update. Quit it fully and open it again. |
 
@@ -142,9 +162,12 @@ kept. Closed accounts get the new launcher the next time Claude Accounts starts.
 **Remove everything** (confirm with the user first, since it signs them out of every extra account on
 this Mac):
 
-1. Quit each account from its row, then quit Claude Accounts.
-2. Move to the Trash: `/Applications/Claude Accounts.app`, `~/Applications/Claude Accounts`, and
+1. If **Open each account's links in its own browser** is ticked, untick it first and let the user confirm
+   the macOS question. Otherwise the Mac is left with a default browser that no longer exists and links
+   stop opening until they pick one in System Settings.
+2. Quit each account from its row, then quit Claude Accounts.
+3. Move to the Trash: `/Applications/Claude Accounts.app`, `~/Applications/Claude Accounts`, and
    `~/Library/Application Support/Claude Accounts`.
-3. Open the original Claude once, so it takes `claude://` links back.
+4. Open the original Claude once, so it takes `claude://` links back.
 
 The original Claude and its data are not involved at any step.
