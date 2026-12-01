@@ -65,6 +65,8 @@ final class Store: ObservableObject {
     @Published private(set) var opensAtLogin = false
     /// True while the link helper is the Mac's default browser.
     @Published private(set) var webLinksRouted = false
+    /// True when the user turned link routing on, but the Mac's default browser is no longer the helper.
+    @Published private(set) var webLinksLost = false
 
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
@@ -155,9 +157,15 @@ final class Store: ObservableObject {
         }.map(\.id))
         if nowStale != stale { stale = nowStale }
 
-        let webDefault = NSWorkspace.shared.urlForApplication(toOpen: Routing.webProbe)?.standardizedFileURL.path
-        let routed = webDefault == helperURL.standardizedFileURL.path
+        // By identifier, not by path: any registered copy of the helper counts.
+        let routed = NSWorkspace.shared.urlForApplication(toOpen: Routing.webProbe).map(Routing.isOurs) ?? false
         if routed != webLinksRouted { webLinksRouted = routed }
+        let settings = Routing.loadSettings()
+        if routed, let settings, settings.wanted != true {
+            try? Routing.save(LinkSettings(fallbackBrowser: settings.fallbackBrowser, wanted: true))
+        }
+        let lost = !routed && settings?.wanted == true
+        if lost != webLinksLost { webLinksLost = lost }
 
         routeLinks()
     }
@@ -183,22 +191,30 @@ final class Store: ObservableObject {
                 return
             }
             // Remember today's default browser: it keeps getting every link that is not from an account.
-            if let current = workspace.urlForApplication(toOpen: Routing.webProbe), !Routing.isOurs(current) {
-                do {
-                    try Routing.save(LinkSettings(fallbackBrowser: current.path))
-                } catch {
-                    errorMessage = "Could not remember your current browser, so nothing was changed: \(error.localizedDescription)"
-                    return
-                }
+            let current = workspace.urlForApplication(toOpen: Routing.webProbe).flatMap { Routing.isOurs($0) ? nil : $0 }
+            do {
+                try Routing.save(LinkSettings(fallbackBrowser: (current ?? Routing.fallbackBrowser()).path, wanted: true))
+            } catch {
+                errorMessage = "Could not remember your current browser, so nothing was changed: \(error.localizedDescription)"
+                return
             }
             LSRegisterURL(helperURL as CFURL, true)
             target = helperURL
         } else {
             target = Routing.fallbackBrowser()
+            try? Routing.save(LinkSettings(fallbackBrowser: target.path, wanted: false))
         }
         workspace.setDefaultApplication(at: target, toOpenURLsWithScheme: "http") { [weak self] _ in
             // An error here is usually the user choosing "Keep" in the macOS question. Show the real state.
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.refresh()
+                // "Keep" on the way in means the user does not want it after all.
+                if on, !self.webLinksRouted {
+                    try? Routing.save(LinkSettings(fallbackBrowser: Routing.fallbackBrowser().path, wanted: false))
+                    self.refresh()
+                }
+            }
         }
     }
 

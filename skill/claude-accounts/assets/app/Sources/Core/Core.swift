@@ -28,6 +28,9 @@ struct Profile: Codable, Identifiable, Equatable {
 /// Written to links.json. Remembers the browser that was the default before link routing was turned on.
 struct LinkSettings: Codable {
     var fallbackBrowser: String
+    /// True once the user has turned link routing on. macOS can take the default browser away
+    /// (an update, another browser), and this is how the app knows to say so.
+    var wanted: Bool?
 }
 
 /// Written to Contents/profile.json inside each account app. The launcher reads only this.

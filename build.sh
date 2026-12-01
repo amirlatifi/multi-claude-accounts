@@ -41,18 +41,28 @@ cp "$APP/Contents/Resources/AppIcon.icns" "$LINKS/Contents/Resources/AppIcon.icn
 
 codesign --force -s - "$LINKS"
 codesign --force -s - "$APP"
+
+# Making the icon ran the app from this folder, which makes macOS list this copy as an app too.
+# Take it off the list again, so the only Claude Accounts macOS knows is the installed one.
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$LSREGISTER" -u "$LINKS" >/dev/null 2>&1 || true
+"$LSREGISTER" -u "$APP" >/dev/null 2>&1 || true
 echo "built: $APP"
 
 if [ "${1:-}" = "install" ]; then
   DEST="/Applications/Claude Accounts.app"
-  # Close a running Claude Accounts first (by its own identifier: this never touches Claude itself).
+  # Close a running Claude Accounts and its link helper first, each by its own name: this never
+  # touches Claude itself. The next link starts the new helper.
   osascript -e 'tell application id "local.claudeaccounts.controller" to quit' >/dev/null 2>&1 || true
   sleep 1
-  rm -rf "$DEST"
-  # A running link helper is the old version: stop it so the next link starts the new one.
-  osascript -e 'tell application id "local.claudeaccounts.links" to quit' >/dev/null 2>&1 || true
-  cp -R "$APP" "$DEST"
-  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
-    -f "$DEST/Contents/Helpers/Claude Accounts Links.app" >/dev/null 2>&1 || true
+  pkill -x ClaudeAccounts >/dev/null 2>&1 || true
+  pkill -x ClaudeAccountsLinks >/dev/null 2>&1 || true
+  # Update in place. Deleting the app first makes macOS forget that its link helper is the default
+  # browser, and the "own browser per account" setting then switches itself off.
+  mkdir -p "$DEST"
+  rsync -a --delete "$APP/" "$DEST/"
+  touch "$DEST"
+  "$LSREGISTER" -f "$DEST" >/dev/null 2>&1 || true
+  "$LSREGISTER" -f "$DEST/Contents/Helpers/Claude Accounts Links.app" >/dev/null 2>&1 || true
   echo "installed: $DEST"
 fi

@@ -88,6 +88,13 @@ For each link the helper (`Sources/Links/main.swift`, `Sources/Core/Routing.swif
 3. Otherwise opens it in the saved browser. If the sender has already exited, or anything fails, the link
    still goes to the saved browser, then to Safari, so a link is never swallowed.
 
+macOS can take the default browser away again: another browser asking to be the default, or the helper's
+app being deleted. So `build.sh install` updates the installed app in place (`rsync`, never delete then
+copy), and takes the copy in `build/` off the system's app list, so the helper macOS knows is always the
+installed one. `links.json` also records that the user turned routing on (`wanted`). When that is set but
+the helper is not the default browser, the main window says so and the user ticks the box again; an app
+cannot make itself the default without the user confirming.
+
 "New profile for this account" (`Browsers.makeProfile`) writes one new folder into the browser's data
 folder, holding a `Preferences` file with just the profile's name. Chrome takes that folder in as a
 profile the first time it is started with `--profile-directory=<folder>`, also when it is already

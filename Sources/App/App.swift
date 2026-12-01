@@ -151,6 +151,11 @@ struct ContentView: View {
                          : "Makes “Claude Accounts Links” your Mac's default browser, so it can send each account's links to the browser you set for it. Every other link still opens in \(store.usualBrowserName). macOS will ask you to confirm.")
                         .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 20)
+                    if store.webLinksLost {
+                        Text("This was on, but your Mac's default browser has been changed back to \(store.usualBrowserName). An update or another browser can do that. Tick it to turn it on again.")
+                            .font(.footnote).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 20)
+                    }
                     HStack(spacing: 20) {
                         Toggle("Send sign-in links to the Claude I used last", isOn: $store.linksFollowFocus)
                         Toggle("Open Claude Accounts at login", isOn: Binding(get: { store.opensAtLogin }, set: { store.setOpensAtLogin($0) }))
