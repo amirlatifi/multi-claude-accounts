@@ -82,8 +82,10 @@ can fix that, and the user has to switch it on, because it changes a system sett
    "Claude Accounts Links" the default browser. The user confirms. Do not click that question for them.
 2. On each account's row, "…" then **Edit…**, and under **Open links in** pick a browser, or a Chrome
    profile, that only that account uses. The menu lists every installed browser, and each profile of
-   Chrome, Brave, Edge, Vivaldi and Arc when there is more than one. To get a new Chrome profile, the user
-   adds one from Chrome's profile menu, then reopens Edit.
+   Chrome, Brave, Edge, Vivaldi and Arc when there is more than one. The simplest choice is
+   **Google Chrome: new profile for this account** (also offered for Brave, Edge and Vivaldi). On Save it
+   makes a browser profile named like the account, "Claude Work", and opens it so the user can sign in
+   there.
 
 From then on, links opened by an account go to its browser. Links from everything else on the Mac go to
 the browser that was the default before, exactly as they did. Tell the user plainly that "Claude Accounts
@@ -142,13 +144,12 @@ Start with `--doctor`. Then:
 | What you see | Cause and fix |
 |---|---|
 | Build stops with `the Xcode Command Line Tools are missing` | Run `xcode-select --install`, wait for the user to finish it, build again. |
-| Build prints `built without an icon` | Claude is not at `/Applications/Claude.app`. Install or move it, build again. |
-| New Account is greyed out | Same cause: Claude is not at `/Applications/Claude.app`. |
+| New Account is greyed out | Claude is not at `/Applications/Claude.app`. Install or move it there. |
 | An account bounces in the Dock and vanishes | macOS killed it. Read why: `/usr/bin/log show --last 1m --predicate 'process == "kernel" OR process == "amfid"' \| grep -i claude`. A signature message means the inner copy is damaged: quit the account, delete `Contents/Runtime/Claude.payload` inside its app, open it again. |
 | An account opens but shows a blank or crashing window after a Claude update | Claude changed how it starts. Read `references/how-it-works.md`, compare with the new Claude, adjust `Sources/Core/Core.swift`, rebuild. |
 | Signing in to a new account lands on the old one | The browser was already signed in. Sign out inside the new account's window, then sign in again from a private browser window. |
 | A connector or sign-in page opens in a browser signed in to a different account | Link routing is off, or the account has no browser of its own. See "Giving each account its own browser". Check with `--doctor`: it prints `web links:` and, per account, `web links open in:`. |
-| Links from an account still open in the usual browser after setting one | Which account opened a link, and where it went, is in `~/Library/Logs/Claude Accounts/links.log`. To see what would happen for a running account: `"/Applications/Claude Accounts.app/Contents/Helpers/Claude Accounts Links.app/Contents/MacOS/ClaudeAccountsLinks" --explain <pid>` with the pid from `--doctor`. |
+| Links from an account still open in the usual browser after setting one | Which account opened a link, and where it went, is in `~/Library/Logs/Claude Accounts/links.log`. To see what would happen for a running account: `"/Applications/Claude Accounts.app/Contents/Helpers/Claude Accounts Links.app/Contents/MacOS/ClaudeAccountsLinks" --explain <pid>` with the pid from `--doctor`. To list what **Open links in** offers: `"/Applications/Claude Accounts.app/Contents/MacOS/ClaudeAccounts" --browsers`. |
 | No link opens anywhere on the Mac | The link helper is the default browser but is missing or broken. Reinstall with `./build.sh install`, or have the user pick a browser in System Settings, Desktop & Dock, Default web browser. |
 | The sign-in link opened the wrong Claude | Claude Accounts was not running. Open it, click on the account you are signing in to so it is in front, and start the sign-in again. |
 | An account still shows the old Claude version | It was open during the update. Quit it fully and open it again. |

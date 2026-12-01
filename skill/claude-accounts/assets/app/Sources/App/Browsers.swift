@@ -5,15 +5,24 @@ struct BrowserChoice: Identifiable, Hashable {
     var appPath: String?
     var profileDir: String?
     var label: String
+    /// True for "new profile for this account": the profile is made when the account is saved.
+    var createsProfile = false
 
-    var id: String { "\(appPath ?? "usual")|\(profileDir ?? "")" }
+    var id: String { "\(appPath ?? "usual")|\(profileDir ?? "")\(createsProfile ? "|new" : "")" }
 
     static let usual = BrowserChoice(appPath: nil, profileDir: nil, label: "My usual browser")
 }
 
+struct BrowserError: LocalizedError {
+    var errorDescription: String?
+}
+
 enum Browsers {
+    /// Chrome-family browsers that open, and create, a profile from `--profile-directory`. Arc does not.
+    static let canCreateProfile: Set<String> = ["com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "com.vivaldi.Vivaldi"]
+
     /// The usual browser, then every installed browser. Chrome-family browsers with several profiles
-    /// are listed once per profile, because a profile has its own sign-ins.
+    /// are listed once per profile, because a profile has its own sign-ins, and each can make a new one.
     static func choices() -> [BrowserChoice] {
         var list = [BrowserChoice.usual]
         var seen = Set<String>()
@@ -28,6 +37,9 @@ enum Browsers {
             } else {
                 list.append(BrowserChoice(appPath: app.path, profileDir: nil, label: name))
             }
+            if canCreateProfile.contains(bundleID) {
+                list.append(BrowserChoice(appPath: app.path, profileDir: nil, label: "\(name): new profile for this account", createsProfile: true))
+            }
         }
         return list
     }
@@ -39,5 +51,33 @@ enum Browsers {
         let bundleID = Bundle(url: URL(fileURLWithPath: app))?.bundleIdentifier ?? ""
         let shown = Routing.chromiumProfiles(bundleID: bundleID).first { $0.dir == dir }?.name ?? dir
         return "\(name): \(shown)"
+    }
+
+    /// Makes a new, empty profile called `name` in a Chrome-family browser and returns its folder name.
+    /// Only a folder with the name inside it is written. The browser takes it in as a profile the first
+    /// time it is asked to open it, also when the browser is already running.
+    static func makeProfile(appPath: String, named name: String) throws -> String {
+        guard let bundleID = Bundle(url: URL(fileURLWithPath: appPath))?.bundleIdentifier,
+              canCreateProfile.contains(bundleID), let folder = Routing.chromiumFolders[bundleID] else {
+            throw BrowserError(errorDescription: "This browser can't be given a new profile from here.")
+        }
+        let root = Core.home.appendingPathComponent("Library/Application Support/\(folder)")
+        var dir = name, number = 2
+        while FileManager.default.fileExists(atPath: root.appendingPathComponent(dir).path) {
+            dir = "\(name) \(number)"
+            number += 1
+        }
+        let url = root.appendingPathComponent(dir)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: ["profile": ["name": name]]).write(to: url.appendingPathComponent("Preferences"))
+        return dir
+    }
+
+    /// Opens a window of that browser profile, so the user sees it and can sign in there.
+    static func openProfile(appPath: String, dir: String) {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        task.arguments = ["-n", "-a", appPath, "--args", "--profile-directory=\(dir)"]
+        try? task.run()
     }
 }

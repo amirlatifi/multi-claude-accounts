@@ -71,6 +71,58 @@ enum IconMaker {
     @discardableResult
     static func writeICNS(color: NSColor, to url: URL) -> Bool {
         guard let large = recolored(to: color, size: 1024) else { return false }
+        return writeICNS(image: large, to: url)
+    }
+
+    /// The controller's own icon: letters on a dark rounded square, so it is not mistaken for a Claude.
+    @discardableResult
+    static func writeMonogramICNS(_ text: String, color: NSColor, to url: URL) -> Bool {
+        guard let large = monogram(text, color: color, size: 1024) else { return false }
+        return writeICNS(image: large, to: url)
+    }
+
+    static func monogram(_ text: String, color: NSColor, size: Int) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let fill = color.usingColorSpace(.sRGB) else { return nil }
+        // The standard Mac icon shape: an 824-point rounded square on a 1024-point canvas.
+        let unit = CGFloat(size) / 1024
+        let plate = CGRect(x: 100 * unit, y: 100 * unit, width: 824 * unit, height: 824 * unit)
+        let shape = CGPath(roundedRect: plate, cornerWidth: 185 * unit, cornerHeight: 185 * unit, transform: nil)
+
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: -10 * unit), blur: 22 * unit, color: CGColor(gray: 0, alpha: 0.3))
+        context.addPath(shape)
+        context.setFillColor(fill.cgColor)
+        context.fillPath()
+        context.restoreGState()
+
+        context.saveGState()
+        context.addPath(shape)
+        context.clip()
+        let top = (fill.blended(withFraction: 0.2, of: .white) ?? fill).cgColor
+        let bottom = (fill.blended(withFraction: 0.3, of: .black) ?? fill).cgColor
+        if let gradient = CGGradient(colorsSpace: space, colors: [top, bottom] as CFArray, locations: [0, 1]) {
+            context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: plate.maxY), end: CGPoint(x: 0, y: plate.minY), options: [])
+        }
+        context.restoreGState()
+
+        let plain = NSFont.systemFont(ofSize: 400 * unit, weight: .heavy)
+        let font = plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 400 * unit) } ?? plain
+        let letters = NSAttributedString(string: text, attributes: [
+            .font: font,
+            .kern: -6 * unit,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 1, green: 1, blue: 1, alpha: 1),
+        ])
+        let line = CTLineCreateWithAttributedString(letters)
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        context.textPosition = CGPoint(x: plate.midX - bounds.midX, y: plate.midY - bounds.midY)
+        CTLineDraw(line, context)
+        return context.makeImage()
+    }
+
+    private static func writeICNS(image large: CGImage, to url: URL) -> Bool {
         let sizes = [16, 32, 128, 256, 512, 1024]
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.icns.identifier as CFString, sizes.count, nil) else { return false }
         for size in sizes {

@@ -258,14 +258,16 @@ final class Store: ObservableObject {
 
     func create(name: String, colorHex: String, browser: BrowserChoice) -> Bool {
         guard claudeInstalled else { errorMessage = CoreError.claudeMissing.localizedDescription; return false }
-        let profile = Profile(id: String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).lowercased(),
+        var profile = Profile(id: String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).lowercased(),
                               name: name.trimmingCharacters(in: .whitespacesAndNewlines), colorHex: colorHex,
                               browserApp: browser.appPath, browserProfile: browser.profileDir)
         do {
             try build(profile)
+            let made = try makeBrowserProfile(browser, for: &profile)
             profiles.append(profile)
             try save()
             refresh()
+            if made, let app = profile.browserApp, let dir = profile.browserProfile { Browsers.openProfile(appPath: app, dir: dir) }
             return true
         } catch {
             try? FileManager.default.removeItem(at: Core.appURL(forName: profile.name))
@@ -294,14 +296,24 @@ final class Store: ObservableObject {
                 }
                 try build(changed)
             }
+            let made = try makeBrowserProfile(browser, for: &changed)
             if let index = profiles.firstIndex(where: { $0.id == profile.id }) { profiles[index] = changed }
             try save()
             refresh()
+            if made, let app = changed.browserApp, let dir = changed.browserProfile { Browsers.openProfile(appPath: app, dir: dir) }
             return true
         } catch {
             errorMessage = "Could not save the account: \(error.localizedDescription)"
             return false
         }
+    }
+
+    /// For "new profile for this account": makes the browser profile, named like the account, and
+    /// puts it on the account. Returns whether one was made.
+    private func makeBrowserProfile(_ browser: BrowserChoice, for profile: inout Profile) throws -> Bool {
+        guard browser.createsProfile, let app = browser.appPath else { return false }
+        profile.browserProfile = try Browsers.makeProfile(appPath: app, named: Core.displayName(for: profile.name))
+        return true
     }
 
     /// Moves the account's app and its data folder (sign-in, chats cache, settings) to the Trash.

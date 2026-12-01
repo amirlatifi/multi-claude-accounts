@@ -27,9 +27,9 @@ swiftc -O -target "$TARGET" -parse-as-library Sources/Core/*.swift Sources/App/*
 
 cp Support/Info.plist "$APP/Contents/Info.plist"
 
-# Its own icon: the Claude logo in graphite. Skipped if Claude isn't installed.
-"$APP/Contents/MacOS/ClaudeAccounts" --make-icon "#3A3A44" "$APP/Contents/Resources/AppIcon.icns" \
-  || echo "note: built without an icon (Claude not found at /Applications/Claude.app)"
+# Its own icon: the letters "CA", so it is not mistaken for one of the Claude apps.
+"$APP/Contents/MacOS/ClaudeAccounts" --make-icon "$APP/Contents/Resources/AppIcon.icns" \
+  || echo "note: built without an icon"
 
 # The background helper that can act as default browser and send each account's links to its own browser.
 LINKS="$APP/Contents/Helpers/Claude Accounts Links.app"

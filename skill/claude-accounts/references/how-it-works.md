@@ -88,6 +88,11 @@ For each link the helper (`Sources/Links/main.swift`, `Sources/Core/Routing.swif
 3. Otherwise opens it in the saved browser. If the sender has already exited, or anything fails, the link
    still goes to the saved browser, then to Safari, so a link is never swallowed.
 
+"New profile for this account" (`Browsers.makeProfile`) writes one new folder into the browser's data
+folder, holding a `Preferences` file with just the profile's name. Chrome takes that folder in as a
+profile the first time it is started with `--profile-directory=<folder>`, also when it is already
+running. Tested in a throwaway Chrome data folder: the profile appeared under the given name.
+
 Only links from accounts are logged (`~/Library/Logs/Claude Accounts/links.log`), with the site name, not
 the full address. Tested: the helper receives links, reads the sender, and passes links through; an
 account's processes map to that account. Not yet seen end to end at the time of writing: a real connector
@@ -135,9 +140,9 @@ minified JavaScript on a few enormous lines, and that takes minutes. Memory-map 
 | `Sources/Launcher/main.swift` | The program inside each account app. |
 | `Sources/App/Store.swift` | The controller's state: accounts, running apps, link routing, creating and deleting. |
 | `Sources/App/App.swift` | The window, the menu bar item, the new-account form. |
-| `Sources/App/IconMaker.swift` | Recolors Claude's icon. |
+| `Sources/App/IconMaker.swift` | Recolors Claude's icon for accounts, and draws the controller's own "CA" icon. |
 | `Sources/App/Doctor.swift` | The `--doctor` check. |
-| `Sources/App/Browsers.swift` | Lists installed browsers and Chrome-family profiles for the Edit form. |
+| `Sources/App/Browsers.swift` | Lists installed browsers and Chrome-family profiles for the Edit form, and makes a new profile. |
 | `Sources/Core/Routing.swift` | Decides which browser a link goes to. Shared by the controller and the helper. |
 | `Sources/Links/main.swift` | The background link helper. |
-| `build.sh` | Compiles both programs with `swiftc` and assembles the app. |
+| `build.sh` | Compiles the programs with `swiftc` and assembles the app. |

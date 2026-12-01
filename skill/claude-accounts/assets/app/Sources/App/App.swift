@@ -4,14 +4,19 @@ import AppKit
 @main
 enum Entry {
     static func main() {
-        // Build-time helper: ClaudeAccounts --make-icon "#RRGGBB" /path/to/out.icns
+        // Build-time helper: ClaudeAccounts --make-icon /path/to/out.icns  (this app's own "CA" icon)
         let arguments = CommandLine.arguments
-        if arguments.count == 4, arguments[1] == "--make-icon" {
-            exit(IconMaker.writeICNS(color: NSColor(hex: arguments[2]), to: URL(fileURLWithPath: arguments[3])) ? 0 : 1)
+        if arguments.count == 3, arguments[1] == "--make-icon" {
+            exit(IconMaker.writeMonogramICNS("CA", color: NSColor(hex: "#3A3A44"), to: URL(fileURLWithPath: arguments[2])) ? 0 : 1)
         }
         // Troubleshooting helper: ClaudeAccounts --doctor
         if arguments.count == 2, arguments[1] == "--doctor" {
             exit(Doctor.run())
+        }
+        // Troubleshooting helper: ClaudeAccounts --browsers  (what "Open links in" offers)
+        if arguments.count == 2, arguments[1] == "--browsers" {
+            Browsers.choices().forEach { print($0.label) }
+            exit(0)
         }
         ClaudeAccountsApp.main()
     }
@@ -323,10 +328,7 @@ struct ProfileForm: View {
                 }
                 .labelsHidden()
                 .frame(maxWidth: 300, alignment: .leading)
-                Text(store.webLinksRouted
-                     ? "Pick a browser, or a browser profile, that only this account uses. Connector and sign-in pages then open there."
-                     : "Used once “Open each account's links in its own browser” is turned on in the main window.")
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(browserHint).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
 
             HStack {
@@ -365,6 +367,16 @@ struct ProfileForm: View {
             guard loaded else { return }
             colorHex = NSColor(newValue).hexString
         }
+    }
+
+    private var browserHint: String {
+        if choices.first(where: { $0.id == browserID })?.createsProfile == true {
+            let shown = Core.displayName(for: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Work" : name)
+            return "Saving makes a browser profile named “\(shown)” and opens it, so you can sign in there as this account."
+        }
+        return store.webLinksRouted
+            ? "Pick a browser, or a browser profile, that only this account uses. Connector and sign-in pages then open there."
+            : "Used once “Open each account's links in its own browser” is turned on in the main window."
     }
 
     private func submit() {
