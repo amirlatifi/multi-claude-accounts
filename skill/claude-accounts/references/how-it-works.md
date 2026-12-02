@@ -85,7 +85,10 @@ For each link the helper (`Sources/Links/main.swift`, `Sources/Core/Routing.swif
 2. If the path is inside an account's app, and the account has a browser set, opens the link there. For a
    Chrome-family browser with a profile it runs `open -n -a <browser> --args --profile-directory=<folder> <link>`,
    which hands the link to that profile also when the browser is already running.
-3. Otherwise opens it in the saved browser. If the sender has already exited, or anything fails, the link
+3. If the sender is the original Claude and the saved browser is Chrome-family, opens it in that
+   browser's first profile (`--profile-directory=Default`). Without this Chrome uses whichever profile
+   window was active last, which may be an account's.
+4. Otherwise opens it in the saved browser. If the sender has already exited, or anything fails, the link
    still goes to the saved browser, then to Safari, so a link is never swallowed.
 
 macOS can take the default browser away again: another browser asking to be the default, or the helper's
@@ -95,10 +98,12 @@ installed one. `links.json` also records that the user turned routing on (`wante
 the helper is not the default browser, the main window says so and the user ticks the box again; an app
 cannot make itself the default without the user confirming.
 
-"New profile for this account" (`Browsers.makeProfile`) writes one new folder into the browser's data
-folder, holding a `Preferences` file with just the profile's name. Chrome takes that folder in as a
-profile the first time it is started with `--profile-directory=<folder>`, also when it is already
-running. Tested in a throwaway Chrome data folder: the profile appeared under the given name.
+"New profile for this account" writes nothing itself. macOS keeps other apps out of a browser's data
+folder ("Operation not permitted"), so Claude Accounts cannot create a profile folder there. It saves a
+folder name, "Claude <Name>", and starts the browser with `--profile-directory=<that name>`. Chrome makes
+the profile itself, also when it is already running, and names it "Person N"; the user can rename it in
+Chrome. For the same reason the list of existing profiles can come back empty: then only the browser and
+the new-profile choice are offered.
 
 Only links from accounts are logged (`~/Library/Logs/Claude Accounts/links.log`), with the site name, not
 the full address. Tested: the helper receives links, reads the sender, and passes links through; an

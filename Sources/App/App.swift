@@ -385,7 +385,7 @@ struct ProfileForm: View {
     private var browserHint: String {
         if choices.first(where: { $0.id == browserID })?.createsProfile == true {
             let shown = Core.displayName(for: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Work" : name)
-            return "Saving makes a browser profile named “\(shown)” and opens it, so you can sign in there as this account."
+            return "Saving opens a new browser profile kept just for “\(shown)”, so you can sign in there as this account. The browser gives it a name like “Person 2”, which you can change in the browser."
         }
         return store.webLinksRouted
             ? "Pick a browser, or a browser profile, that only this account uses. Connector and sign-in pages then open there."

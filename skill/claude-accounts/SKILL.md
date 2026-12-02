@@ -84,8 +84,9 @@ can fix that, and the user has to switch it on, because it changes a system sett
    profile, that only that account uses. The menu lists every installed browser, and each profile of
    Chrome, Brave, Edge, Vivaldi and Arc when there is more than one. The simplest choice is
    **Google Chrome: new profile for this account** (also offered for Brave, Edge and Vivaldi). On Save it
-   makes a browser profile named like the account, "Claude Work", and opens it so the user can sign in
-   there.
+   opens a new browser profile kept for that account, so the user can sign in there. Chrome names it
+   "Person 2" or similar; the user can rename it in Chrome. Existing profiles are only listed if macOS
+   lets Claude Accounts read the browser's data folder, which it often does not.
 
 From then on, links opened by an account go to its browser. Links from everything else on the Mac go to
 the browser that was the default before, exactly as they did. Tell the user plainly that "Claude Accounts

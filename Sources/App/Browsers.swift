@@ -53,24 +53,15 @@ enum Browsers {
         return "\(name): \(shown)"
     }
 
-    /// Makes a new, empty profile called `name` in a Chrome-family browser and returns its folder name.
-    /// Only a folder with the name inside it is written. The browser takes it in as a profile the first
-    /// time it is asked to open it, also when the browser is already running.
+    /// The folder name for a new profile of a Chrome-family browser. Nothing is written here: macOS
+    /// keeps other apps out of a browser's data folder, so the browser makes the profile itself the
+    /// first time it is started with `--profile-directory=<this name>` (see `openProfile`).
     static func makeProfile(appPath: String, named name: String) throws -> String {
         guard let bundleID = Bundle(url: URL(fileURLWithPath: appPath))?.bundleIdentifier,
-              canCreateProfile.contains(bundleID), let folder = Routing.chromiumFolders[bundleID] else {
+              canCreateProfile.contains(bundleID) else {
             throw BrowserError(errorDescription: "This browser can't be given a new profile from here.")
         }
-        let root = Core.home.appendingPathComponent("Library/Application Support/\(folder)")
-        var dir = name, number = 2
-        while FileManager.default.fileExists(atPath: root.appendingPathComponent(dir).path) {
-            dir = "\(name) \(number)"
-            number += 1
-        }
-        let url = root.appendingPathComponent(dir)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        try JSONSerialization.data(withJSONObject: ["profile": ["name": name]]).write(to: url.appendingPathComponent("Preferences"))
-        return dir
+        return name
     }
 
     /// Opens a window of that browser profile, so the user sees it and can sign in there.

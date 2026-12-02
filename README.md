@@ -49,8 +49,8 @@ private browser window, or your browser will sign you in as the account it alrea
 Sign-in and connector pages open in your Mac's default browser, which is signed in to your first account.
 To keep them apart, tick **Open each account's links in its own browser** in the main window and confirm
 the macOS question. Then, on each account, "…" then **Edit…**, and pick a browser or Chrome profile under
-**Open links in**. **Google Chrome: new profile for this account** makes a Chrome profile named like the
-account and opens it. Links from that account open there; every other link on your Mac goes to the browser
+**Open links in**. **Google Chrome: new profile for this account** opens a new Chrome profile kept for that
+account. Links from that account open there; every other link on your Mac goes to the browser
 you had before. Untick it before removing Claude Accounts.
 
 Check an install at any time (read-only):

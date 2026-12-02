@@ -81,7 +81,15 @@ enum Routing {
             }
             return Decision(browser: fallbackBrowser(), profileDir: nil, account: Core.displayName(for: profile.name), opener: opener)
         }
-        return Decision(browser: fallbackBrowser(), profileDir: nil, account: nil, opener: opener)
+        // The original Claude: a Chrome-family browser would open the link in whichever profile window
+        // was used last, which may be an account's. Send it to the browser's first profile instead.
+        let usual = fallbackBrowser()
+        if opener.hasPrefix(Core.sourceAppPath + "/"),
+           let bundleID = Bundle(url: usual)?.bundleIdentifier, bundleID != "company.thebrowser.Browser",
+           chromiumFolders[bundleID] != nil {
+            return Decision(browser: usual, profileDir: "Default", account: "Claude", opener: opener)
+        }
+        return Decision(browser: usual, profileDir: nil, account: nil, opener: opener)
     }
 
     static func open(_ url: URL, with decision: Decision) {
