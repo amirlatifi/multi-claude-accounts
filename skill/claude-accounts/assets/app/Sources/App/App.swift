@@ -275,6 +275,8 @@ struct ProfileForm: View {
     @State private var loaded = false
     @State private var choices: [BrowserChoice] = [.usual]
     @State private var browserID = BrowserChoice.usual.id
+    @State private var confirmQuit = false
+    @State private var working = false
 
     static let palette: [(name: String, hex: String)] = [
         ("Blue", "#2F6FED"), ("Green", "#1F9D55"), ("Purple", "#7C3AED"), ("Pink", "#DB2777"),
@@ -344,7 +346,7 @@ struct ProfileForm: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(editing == nil ? "Create Account" : "Save") { submit() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(problem != nil)
+                    .disabled(problem != nil || working)
             }
         }
         .padding(20)
@@ -368,6 +370,12 @@ struct ProfileForm: View {
                 colorHex = ProfileForm.palette.first { !used.contains($0.hex) }?.hex ?? ProfileForm.palette[0].hex
             }
         }
+        .confirmationDialog("Quit \(Core.displayName(for: editing?.name ?? "")) to save?", isPresented: $confirmQuit) {
+            Button("Quit and Save") { quitThenSave() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A new name or color can only be applied while the account is closed. It quits, the change is saved, and it opens again.")
+        }
         .onChange(of: custom) { newValue in
             guard loaded else { return }
             colorHex = NSColor(newValue).hexString
@@ -384,7 +392,38 @@ struct ProfileForm: View {
             : "Used once “Open each account's links in its own browser” is turned on in the main window."
     }
 
+    /// The name and color live inside the account's app, so changing them needs it closed.
+    private var needsQuit: Bool {
+        guard let editing, store.running[editing.id] != nil else { return false }
+        return name.trimmingCharacters(in: .whitespacesAndNewlines) != editing.name || colorHex != editing.colorHex
+    }
+
+    /// Quits the running account, waits until it is gone, saves, and opens it again.
+    private func quitThenSave() {
+        guard let editing else { return }
+        working = true
+        store.quit(.profile(editing))
+        Task { @MainActor in
+            for _ in 0..<60 where store.running[editing.id] != nil {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                store.refresh()
+            }
+            working = false
+            guard store.running[editing.id] == nil else {
+                store.errorMessage = "\(Core.displayName(for: editing.name)) did not quit. Quit it yourself, then save again."
+                return
+            }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            submit()
+            if let saved = store.profiles.first(where: { $0.id == editing.id }) { store.open(.profile(saved)) }
+        }
+    }
+
     private func submit() {
+        if needsQuit {
+            confirmQuit = true
+            return
+        }
         let browser = choices.first { $0.id == browserID } ?? .usual
         let ok: Bool
         if let editing {
